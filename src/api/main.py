@@ -65,7 +65,7 @@ def health_check():
     except Exception as exc:
         # Report the failure type only; never leak paths or internals to the client.
         return JSONResponse(status_code=503, content={"status": "unavailable", "error": type(exc).__name__})
-    return {"status": "ok", "accidents": accidents, "commit": os.environ.get("RENDER_GIT_COMMIT","unknown")}
+    return {"status": "ok", "accidents": accidents, "commit": os.environ.get("RENDER_GIT_COMMIT", "unknown")}
 
 
 @app.post("/api/v1/risk/point", response_model=RiskProfile)
