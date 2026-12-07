@@ -18,6 +18,7 @@ def test_health_reports_ok_when_database_and_spatial_extension_work():
     assert body["accidents"] == 180_734
     assert "commit" in body
 
+
 def test_health_reports_503_when_database_is_unusable(monkeypatch, tmp_path):
     monkeypatch.setattr(api, "engine", SpatialRiskEngine(db_path=tmp_path / "missing.duckdb"))
     response = client.get("/health")
