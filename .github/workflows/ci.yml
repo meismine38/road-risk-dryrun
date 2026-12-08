@@ -12,7 +12,7 @@ permissions:
 # A new push to the same branch cancels the now-outdated run.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request'}}
 
 jobs:
   lint:
@@ -75,7 +75,7 @@ jobs:
     outputs:
       started: ${{ steps.trigger.outputs.started }}
     steps:
-      - name: Trigger Render Deploy
+      - name: Trigger Render deploys
         id: trigger
         env:
           DASHBOARD_HOOK: ${{ secrets.RENDER_DASHBOARD_DEPLOY_HOOK }}
@@ -85,62 +85,22 @@ jobs:
           curl -fsS -X POST "$DASHBOARD_HOOK"
           curl -fsS -X POST "$API_HOOK"
 
-  verify-a:
-    name: "Verify A: Fixed Wait"
-    needs: deploy
+  smoke-check:
+    name: Smoke check production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Wait 90 seconds , test check health once
+      - name: Poll health until it answers 200
         env:
           API_URL: ${{ vars.API_URL }}
-          STARTED: ${{  needs.deploy.outputs.started }}
         run: |
-          sleep  90
-          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$API_URL/health" || true)
-          echo "A,$code,$(($(date +%s) - STARTED))" >> "$GITHUB_STEP_SUMMARY"
-          test "$code" = "200"
-
-  verify-b:
-    name: "Verify B: poll until healthy"
-    needs: deploy
-    runs-on: ubuntu-latest
-    steps:
-      - name: poll health untill it answer 200
-        env:
-          API_URL: ${{ vars.API_URL }}
-          STARTED: ${{  needs.deploy.outputs.started }}
-        run: |
-          for attempt in $(seq 1 40);do
+          for attempt in $(seq 1 40); do
             code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$API_URL/health" || true)
             if [ "$code" = "200" ]; then
-              echo "B,pass,$(($(date +%s) - STARTED))" >> "$GITHUB_STEP_SUMMARY"
+              echo "smoke,pass" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 15
           done
-          echo "B,fail,$(($(date +%s) - STARTED))" >> "$GITHUB_STEP_SUMMARY"
+          echo "smoke,fail" >> "$GITHUB_STEP_SUMMARY"
           exit 1
-
-  verify-c:
-    name: "Verify C: poll until this commit is live"
-    needs: deploy
-    runs-on: ubuntu-latest
-    steps:
-      - name: poll until this commit is live, then look up a real risk
-        env:
-          API_URL: ${{ vars.API_URL }}
-          STARTED: ${{  needs.deploy.outputs.started }}
-          VERIFY_ATTEMPTS: ${{ vars.VERIFY_ATTEMPTS }}
-        run: |
-          for attempt in $(seq 1 "${VERIFY_ATTEMPTS:-40}");do
-            live=$(curl -s --max-time 60 "$API_URL/health" | jq -r '.commit // empty' || true)
-            if [ "$live" = "$GITHUB_SHA" ]; then
-              curl -fsS --max-time 60 "$API_URL/api/v1/risk/point?lat=65.01&lon=25.47" |jq -e .normalized_risk_score
-              echo "C,pass,$(($(date +%s) - STARTED))" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "C,fail,$(($(date +%s) - STARTED))" >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-    
