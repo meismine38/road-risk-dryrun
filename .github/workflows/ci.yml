@@ -85,9 +85,9 @@ jobs:
           curl -fsS -X POST "$DASHBOARD_HOOK"
           curl -fsS -X POST "$API_HOOK"
 
-  smoke-check:
-    name: Smoke check production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  verify-a:
+    name: "Verifier A: poll until healthy"
+    needs: deploy
     runs-on: ubuntu-latest
     steps:
       - name: Poll health until it answers 200
@@ -97,10 +97,32 @@ jobs:
           for attempt in $(seq 1 40); do
             code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$API_URL/health" || true)
             if [ "$code" = "200" ]; then
-              echo "smoke,pass" >> "$GITHUB_STEP_SUMMARY"
+              echo "A,pass,$SECONDS" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 15
           done
-          echo "smoke,fail" >> "$GITHUB_STEP_SUMMARY"
+          echo "A,fail,$SECONDS" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+  verify-c:
+    name: "Verifier C: exact commit and real lookup"
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Poll until this commit answers a real lookup
+        env:
+          API_URL: ${{ vars.API_URL }}
+          VERIFY_ATTEMPTS: ${{ vars.VERIFY_ATTEMPTS }}
+        run: |
+          for attempt in $(seq 1 "${VERIFY_ATTEMPTS:-40}"); do
+            live=$(curl -s --max-time 60 "$API_URL/health" | jq -r '.commit // empty' || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              curl -fsS --max-time 60 "$API_URL/api/v1/risk/point?lat=65.0121&lon=25.4651" | jq -e '.total_accidents > 0'
+              echo "C,pass,$SECONDS" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "C,fail,$SECONDS" >> "$GITHUB_STEP_SUMMARY"
           exit 1
