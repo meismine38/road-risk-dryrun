@@ -85,26 +85,6 @@ jobs:
           curl -fsS -X POST "$DASHBOARD_HOOK"
           curl -fsS -X POST "$API_HOOK"
 
-  verify-a:
-    name: "Verifier A: poll until healthy"
-    needs: deploy
-    runs-on: ubuntu-latest
-    steps:
-      - name: Poll health until it answers 200
-        env:
-          API_URL: ${{ vars.API_URL }}
-        run: |
-          for attempt in $(seq 1 40); do
-            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$API_URL/health" || true)
-            if [ "$code" = "200" ]; then
-              echo "A,pass,$SECONDS" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "A,fail,$SECONDS" >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-
   verify-c:
     name: "Verifier C: exact commit and real lookup"
     needs: deploy
