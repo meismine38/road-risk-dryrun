@@ -86,16 +86,17 @@ jobs:
           PORT: "8000"
         run: |
           start=$(yq -r '.services[] | select(.healthCheckPath) | .startCommand' render.yaml)
-          uv run --frozen bash -c "$start" &
+          uv run --frozen bash -c "$start" > api.log 2>&1 &
           for attempt in $(seq 1 30); do
             code=$(curl -s -o /dev/null -w '%{http_code}' "localhost:$PORT/health" || true)
             [ "$code" != "000" ] && break
             sleep 1
           done
+          kill %1
           if [ "$code" = "200" ]; then
-            echo "B,pass,$SECONDS" >> "$GITHUB_STEP_SUMMARY"
+            echo "B,pass,$SECONDS,boot $attempt" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "B,fail,$SECONDS" >> "$GITHUB_STEP_SUMMARY"
+            echo "B,fail,$SECONDS,boot $attempt" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
